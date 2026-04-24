@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Intelligence Brief · AI News Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Space+Mono:wght@400;700&family=Archivo:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Design Tokens ─────────────────────────────────────────── */
+    :root {
+      --bg:          #09090f;
+      --surface:     #0f0f1a;
+      --surface2:    #14141f;
+      --border:      #1f1f35;
+      --border2:     #2a2a45;
+
+      --text:        #e8e8f0;
+      --text-dim:    #8888a8;
+      --text-faint:  #44445a;
+
+      --positive:    #22c55e;
+      --positive-bg: rgba(34, 197, 94, 0.08);
+      --negative:    #f43f5e;
+      --negative-bg: rgba(244, 63, 94, 0.08);
+      --neutral:     #eab308;
+      --neutral-bg:  rgba(234, 179, 8, 0.08);
+
+      --agent1:      #818cf8;
+      --agent2:      #34d399;
+      --accent:      #6366f1;
+
+      --radius:      10px;
+      --transition:  0.25s ease;
+    }
+
+    /* ─── Reset ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Archivo', sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      /* Subtle grid texture */
+      background-image:
+        linear-gradient(rgba(99,102,241,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(99,102,241,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ─── Layout ─────────────────────────────────────────────────── */
+    .app {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px 64px;
+    }
+
+    /* ─── Header ─────────────────────────────────────────────────── */
+    .header {
+      padding: 40px 0 32px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .header-brand {}
+
+    .masthead {
+      font-family: 'Newsreader', serif;
+      font-size: clamp(28px, 5vw, 44px);
+      font-weight: 300;
+      letter-spacing: -0.5px;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .masthead em {
+      font-style: italic;
+      color: var(--agent1);
+    }
+
+    .tagline {
+      margin-top: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    /* Run button */
+    #runBtn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 28px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: var(--transition);
+      position: relative;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    #runBtn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(255,255,255,0);
+      transition: var(--transition);
+    }
+
+    #runBtn:hover:not(:disabled)::before { background: rgba(255,255,255,0.1); }
+    #runBtn:active:not(:disabled) { transform: scale(0.97); }
+    #runBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-icon { font-size: 16px; }
+
+    /* ─── Agents Panel ───────────────────────────────────────────── */
+    .agents-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 32px;
+    }
+
+    @media (max-width: 640px) { .agents-panel { grid-template-columns: 1fr; } }
+
+    .agent-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      transition: border-color var(--transition);
+    }
+
+    .agent-card.active { border-color: var(--border2); }
+
+    .agent-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+      letter-spacing: 0.5px;
+    }
+
+    .agent-card:nth-child(1) .agent-avatar {
+      background: rgba(129,140,248,0.12);
+      color: var(--agent1);
+      border: 1px solid rgba(129,140,248,0.2);
+    }
+
+    .agent-card:nth-child(2) .agent-avatar {
+      background: rgba(52,211,153,0.12);
+      color: var(--agent2);
+      border: 1px solid rgba(52,211,153,0.2);
+    }
+
+    .agent-info { flex: 1; min-width: 0; }
+
+    .agent-name {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      margin-bottom: 2px;
+    }
+
+    .agent-model {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+      margin-bottom: 10px;
+    }
+
+    .agent-status-text {
+      font-size: 13px;
+      color: var(--text-dim);
+      min-height: 20px;
+      transition: color var(--transition);
+    }
+
+    .agent-status-text.working { color: var(--text); }
+    .agent-status-text.done    { color: var(--agent2); }
+
+    .agent-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-faint);
+      flex-shrink: 0;
+      margin-top: 6px;
+      transition: background var(--transition);
+    }
+
+    .agent-indicator.working {
+      background: var(--agent1);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    .agent-indicator.done { background: var(--agent2); animation: none; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.7); }
+    }
+
+    /* ─── Progress Bar ───────────────────────────────────────────── */
+    .progress-section {
+      margin-top: 24px;
+      display: none;
+    }
+
+    .progress-section.visible { display: block; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .progress-label-text {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+
+    .progress-count {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    .progress-bar {
+      height: 2px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--agent1), var(--agent2));
+      border-radius: 2px;
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    /* ─── Section Divider ────────────────────────────────────────── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 40px 0 24px;
+    }
+
+    .section-title {
+      font-family: 'Newsreader', serif;
+      font-size: 22px;
+      font-weight: 300;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .section-line {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .section-count {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      white-space: nowrap;
+    }
+
+    /* ─── News Grid ──────────────────────────────────────────────── */
+    .news-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 20px;
+    }
+
+    /* ─── News Card ──────────────────────────────────────────────── */
+    .news-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 0.4s ease, transform 0.4s ease, border-color var(--transition);
+      cursor: default;
+    }
+
+    .news-card.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .news-card:hover {
+      border-color: var(--border2);
+      background: var(--surface2);
+    }
+
+    /* Card top row */
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-category {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-faint);
+    }
+
+    .card-source {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+    }
+
+    /* Headline */
+    .card-title {
+      font-family: 'Newsreader', serif;
+      font-size: 19px;
+      font-weight: 400;
+      line-height: 1.35;
+      color: var(--text);
+    }
+
+    /* Summary */
+    .card-summary {
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.65;
+      font-weight: 300;
+    }
+
+    /* Rating badge */
+    .card-rating {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      align-self: flex-start;
+      opacity: 0;
+      transform: scale(0.9);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .card-rating.visible { opacity: 1; transform: scale(1); }
+
+    .card-rating.positive { background: var(--positive-bg); color: var(--positive); border: 1px solid rgba(34,197,94,0.2); }
+    .card-rating.negative { background: var(--negative-bg); color: var(--negative); border: 1px solid rgba(244,63,94,0.2); }
+    .card-rating.neutral  { background: var(--neutral-bg);  color: var(--neutral);  border: 1px solid rgba(234,179,8,0.2); }
+
+    /* Rating reason */
+    .card-reason {
+      font-size: 12px;
+      color: var(--text-faint);
+      font-style: italic;
+      padding-top: 4px;
+      border-top: 1px solid var(--border);
+      opacity: 0;
+      transition: opacity 0.3s ease 0.15s;
+    }
+
+    .card-reason.visible { opacity: 1; }
+
+    /* Confidence pill */
+    .card-confidence {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Read more link */
+    .card-link {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--accent);
+      text-decoration: none;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      opacity: 0;
+      transition: opacity 0.3s ease, color var(--transition);
+    }
+
+    .card-link.visible { opacity: 1; }
+    .card-link:hover { color: var(--agent1); }
+
+    /* Pending state (card found but not yet rated) */
+    .rating-pending {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+    }
+
+    .rating-dot {
+      display: flex;
+      gap: 3px;
+    }
+
+    .rating-dot span {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--text-faint);
+      animation: bounce 1s ease infinite;
+    }
+
+    .rating-dot span:nth-child(2) { animation-delay: 0.15s; }
+    .rating-dot span:nth-child(3) { animation-delay: 0.3s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40%            { transform: scale(1);   opacity: 1; }
+    }
+
+    /* ─── Empty / Error States ───────────────────────────────────── */
+    .state-message {
+      text-align: center;
+      padding: 60px 24px;
+      color: var(--text-faint);
+    }
+
+    .state-icon { font-size: 40px; margin-bottom: 16px; }
+
+    .state-title {
+      font-family: 'Newsreader', serif;
+      font-size: 22px;
+      font-weight: 300;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .state-desc { font-size: 13px; color: var(--text-faint); }
+
+    /* ─── Summary Bar ─────────────────────────────────────────────── */
+    .summary-bar {
+      display: none;
+      margin-top: 32px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 28px;
+      flex-wrap: wrap;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .summary-bar.visible {
+      display: flex;
+      animation: fadeIn 0.5s ease;
+    }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    .summary-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .summary-stat-value {
+      font-family: 'Newsreader', serif;
+      font-size: 32px;
+      font-weight: 400;
+      line-height: 1;
+    }
+
+    .summary-stat-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .summary-divider {
+      width: 1px;
+      height: 40px;
+      background: var(--border);
+    }
+
+    /* ─── Scrollbar ──────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+
+    <!-- ── Header ──────────────────────────────────────────────── -->
+    <header class="header">
+      <div class="header-brand">
+        <h1 class="masthead">The <em>Intelligence</em> Brief</h1>
+        <p class="tagline">Multi-Agent AI News Dashboard · Powered by Claude</p>
+      </div>
+      <button id="runBtn">
+        <span class="btn-icon">▶</span>
+        Run Agents
+      </button>
+    </header>
+
+    <!-- ── Agent Status Panel ───────────────────────────────────── -->
+    <div class="agents-panel">
+
+      <div class="agent-card" id="agent1Card">
+        <div class="agent-avatar">A1</div>
+        <div class="agent-info">
+          <div class="agent-name">News Browser</div>
+          <div class="agent-model">claude-opus-4-5 · web_search tool</div>
+          <div class="agent-status-text" id="agent1Status">Idle — waiting to run</div>
+        </div>
+        <div class="agent-indicator" id="agent1Dot"></div>
+      </div>
+
+      <div class="agent-card" id="agent2Card">
+        <div class="agent-avatar">A2</div>
+        <div class="agent-info">
+          <div class="agent-name">Sentiment Validator</div>
+          <div class="agent-model">claude-sonnet-4-5 · classifier</div>
+          <div class="agent-status-text" id="agent2Status">Idle — waiting for Agent 1</div>
+        </div>
+        <div class="agent-indicator" id="agent2Dot"></div>
+      </div>
+
+    </div>
+
+    <!-- ── Progress Bar ──────────────────────────────────────────── -->
+    <div class="progress-section" id="progressSection">
+      <div class="progress-label">
+        <span class="progress-label-text">Agent Pipeline Progress</span>
+        <span class="progress-count" id="progressCount">0 / 5 rated</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- ── News Section ──────────────────────────────────────────── -->
+    <div class="section-header" id="newsSectionHeader" style="display:none">
+      <span class="section-title">Today's Brief</span>
+      <div class="section-line"></div>
+      <span class="section-count" id="newsSectionCount">0 stories</span>
+    </div>
+
+    <div class="news-grid" id="newsGrid">
+      <!-- Empty state -->
+      <div class="state-message" id="emptyState" style="grid-column: 1/-1">
+        <div class="state-icon">🤖</div>
+        <div class="state-title">Agents are standing by</div>
+        <div class="state-desc">Click <strong>Run Agents</strong> to fetch and analyse today's top news</div>
+      </div>
+    </div>
+
+    <!-- ── Summary Bar ────────────────────────────────────────────── -->
+    <div class="summary-bar" id="summaryBar">
+      <div class="summary-stat">
+        <span class="summary-stat-value" id="statTotal" style="color: var(--text)">0</span>
+        <span class="summary-stat-label">Total Stories</span>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-stat">
+        <span class="summary-stat-value" id="statPositive" style="color: var(--positive)">0</span>
+        <span class="summary-stat-label">Positive</span>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-stat">
+        <span class="summary-stat-value" id="statNegative" style="color: var(--negative)">0</span>
+        <span class="summary-stat-label">Negative</span>
+      </div>
+      <div class="summary-divider"></div>
+      <div class="summary-stat">
+        <span class="summary-stat-value" id="statNeutral" style="color: var(--neutral)">0</span>
+        <span class="summary-stat-label">Neutral</span>
+      </div>
+    </div>
+
+  </div><!-- /.app -->
+
+  <!-- ── Frontend Script ────────────────────────────────────────── -->
+  <script>
+    // ── State ──────────────────────────────────────────────────────
+    const state = {
+      running: false,
+      cards: {},      // index → card DOM element
+      ratedCount: 0,
+      totals: { Positive: 0, Negative: 0, Neutral: 0 },
+    };
+
+    // ── DOM refs ───────────────────────────────────────────────────
+    const runBtn           = document.getElementById('runBtn');
+    const agent1Status     = document.getElementById('agent1Status');
+    const agent2Status     = document.getElementById('agent2Status');
+    const agent1Dot        = document.getElementById('agent1Dot');
+    const agent2Dot        = document.getElementById('agent2Dot');
+    const agent1Card       = document.getElementById('agent1Card');
+    const agent2Card       = document.getElementById('agent2Card');
+    const newsGrid         = document.getElementById('newsGrid');
+    const emptyState       = document.getElementById('emptyState');
+    const progressSection  = document.getElementById('progressSection');
+    const progressFill     = document.getElementById('progressFill');
+    const progressCount    = document.getElementById('progressCount');
+    const newsSectionHeader = document.getElementById('newsSectionHeader');
+    const newsSectionCount = document.getElementById('newsSectionCount');
+    const summaryBar       = document.getElementById('summaryBar');
+
+    // ── Rating helpers ─────────────────────────────────────────────
+    const RATING_ICONS = { Positive: '↑', Negative: '↓', Neutral: '→' };
+
+    const CATEGORY_COLORS = {
+      Politics: '#818cf8', Technology: '#34d399', Business: '#f59e0b',
+      Health: '#ec4899',   Science: '#06b6d4',   Entertainment: '#a78bfa',
+      Sports: '#fb923c',   World: '#94a3b8',
+    };
+
+    // ── Create a news card (pending state) ─────────────────────────
+    function createCard(item, index) {
+      const card = document.createElement('div');
+      card.className = 'news-card';
+      card.id = `card-${index}`;
+
+      const catColor = CATEGORY_COLORS[item.category] || '#94a3b8';
+
+      card.innerHTML = `
+        <div class="card-meta">
+          <span class="card-category" style="color: ${catColor}">${item.category || 'General'}</span>
+          <span class="card-source">${item.source || 'Unknown'}</span>
+        </div>
+        <h2 class="card-title">${escHtml(item.title)}</h2>
+        <p class="card-summary">${escHtml(item.summary)}</p>
+        <div class="rating-pending" id="pending-${index}">
+          <div class="rating-dot"><span></span><span></span><span></span></div>
+          Awaiting analysis…
+        </div>
+        <div class="card-rating" id="rating-${index}"></div>
+        <p class="card-reason" id="reason-${index}"></p>
+        <div class="card-footer">
+          <span class="card-confidence" id="confidence-${index}"></span>
+          ${item.url && item.url !== '#'
+            ? `<a class="card-link" id="link-${index}" href="${item.url}" target="_blank" rel="noopener">Read article →</a>`
+            : `<span></span>`
+          }
+        </div>
+      `;
+
+      newsGrid.appendChild(card);
+      state.cards[index] = card;
+
+      // Animate in with a small delay per card
+      setTimeout(() => card.classList.add('visible'), 50 + index * 80);
+
+      return card;
+    }
+
+    // ── Apply rating to an existing card ──────────────────────────
+    function applyRating(item, index) {
+      const pending    = document.getElementById(`pending-${index}`);
+      const ratingEl   = document.getElementById(`rating-${index}`);
+      const reasonEl   = document.getElementById(`reason-${index}`);
+      const confEl     = document.getElementById(`confidence-${index}`);
+      const linkEl     = document.getElementById(`link-${index}`);
+
+      if (pending) pending.style.display = 'none';
+
+      if (ratingEl) {
+        const r = item.rating || 'Neutral';
+        ratingEl.className = `card-rating ${r.toLowerCase()}`;
+        ratingEl.textContent = `${RATING_ICONS[r]} ${r}`;
+        setTimeout(() => ratingEl.classList.add('visible'), 50);
+      }
+
+      if (reasonEl && item.reason) {
+        reasonEl.textContent = `"${item.reason}"`;
+        setTimeout(() => reasonEl.classList.add('visible'), 150);
+      }
+
+      if (confEl && item.confidence != null) {
+        confEl.textContent = `Confidence: ${item.confidence}%`;
+      }
+
+      if (linkEl) setTimeout(() => linkEl.classList.add('visible'), 200);
+
+      // Update totals
+      if (item.rating) state.totals[item.rating]++;
+      updateSummaryBar();
+    }
+
+    // ── Update summary stats ───────────────────────────────────────
+    function updateSummaryBar() {
+      document.getElementById('statTotal').textContent    = state.ratedCount;
+      document.getElementById('statPositive').textContent = state.totals.Positive;
+      document.getElementById('statNegative').textContent = state.totals.Negative;
+      document.getElementById('statNeutral').textContent  = state.totals.Neutral;
+    }
+
+    // ── Set agent visual state ─────────────────────────────────────
+    function setAgentState(agentNum, status, message) {
+      const statusEl = document.getElementById(`agent${agentNum}Status`);
+      const dotEl    = document.getElementById(`agent${agentNum}Dot`);
+      const cardEl   = document.getElementById(`agent${agentNum}Card`);
+
+      statusEl.textContent = message;
+      statusEl.className   = `agent-status-text ${status}`;
+      dotEl.className      = `agent-indicator ${status}`;
+      cardEl.className     = `agent-card ${status === 'working' ? 'active' : ''}`;
+    }
+
+    // ── SSE handler ───────────────────────────────────────────────
+    function runAgents() {
+      if (state.running) return;
+      state.running  = true;
+      state.ratedCount = 0;
+      state.totals   = { Positive: 0, Negative: 0, Neutral: 0 };
+
+      // Reset UI
+      runBtn.disabled = true;
+      runBtn.innerHTML = '<span class="btn-icon">⟳</span> Running…';
+      emptyState.style.display = 'none';
+      newsSectionHeader.style.display = 'none';
+      summaryBar.classList.remove('visible');
+      progressSection.classList.remove('visible');
+      newsGrid.querySelectorAll('.news-card').forEach(c => c.remove());
+
+      const evtSource = new EventSource('/api/run');
+
+      evtSource.addEventListener('agent_status', (e) => {
+        const { agent, status, message } = JSON.parse(e.data);
+        setAgentState(agent, status, message);
+      });
+
+      evtSource.addEventListener('news_found', (e) => {
+        const { items } = JSON.parse(e.data);
+
+        // Show section header
+        newsSectionHeader.style.display = 'flex';
+        newsSectionCount.textContent = `${items.length} stories`;
+
+        // Show progress bar
+        progressSection.classList.add('visible');
+        progressCount.textContent = `0 / ${items.length} rated`;
+
+        // Render all cards in pending state
+        items.forEach((item, i) => createCard(item, i));
+        summaryBar.classList.add('visible');
+      });
+
+      evtSource.addEventListener('news_rated', (e) => {
+        const { item, index } = JSON.parse(e.data);
+        applyRating(item, index);
+        state.ratedCount++;
+
+        // Update progress
+        const pct = Math.round((state.ratedCount / 5) * 100);
+        progressFill.style.width = pct + '%';
+        progressCount.textContent = `${state.ratedCount} / 5 rated`;
+      });
+
+      evtSource.addEventListener('complete', () => {
+        evtSource.close();
+        state.running = false;
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<span class="btn-icon">↺</span> Refresh';
+      });
+
+      evtSource.addEventListener('error', (e) => {
+        let msg = 'An unexpected error occurred.';
+        try { msg = JSON.parse(e.data).message; } catch {}
+
+        evtSource.close();
+        state.running = false;
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<span class="btn-icon">▶</span> Retry';
+
+        newsGrid.innerHTML = `
+          <div class="state-message" style="grid-column:1/-1">
+            <div class="state-icon">⚠️</div>
+            <div class="state-title">Agent pipeline failed</div>
+            <div class="state-desc">${escHtml(msg)}</div>
+          </div>`;
+
+        setAgentState(1, '', 'Error — check console');
+        setAgentState(2, '', 'Halted');
+      });
+
+      // Generic SSE error (connection dropped, etc.)
+      evtSource.onerror = () => {
+        if (state.running) {
+          evtSource.close();
+          state.running = false;
+          runBtn.disabled = false;
+          runBtn.innerHTML = '<span class="btn-icon">▶</span> Retry';
+        }
+      };
+    }
+
+    runBtn.addEventListener('click', runAgents);
+
+    // ── Utility ───────────────────────────────────────────────────
+    function escHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
